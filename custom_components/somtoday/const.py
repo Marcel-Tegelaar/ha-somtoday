@@ -62,6 +62,7 @@ CONF_ACCOUNT_ID = "account_id"
 CONF_AUTH_URL = "auth_url"
 CONF_SCHOOL = "school"
 CONF_SCHOOL_ID = "school_id"
+CONF_REMEMBER = "remember"
 CONF_REDIRECT_URL = "redirect_url"
 
 # --------------------------------------------------------------------------

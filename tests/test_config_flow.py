@@ -568,3 +568,56 @@ async def test_password_school_search_fails(
     )
     assert result["errors"] == {"base": "cannot_connect"}
 
+
+
+async def test_password_login_can_remember_and_forget_credentials(
+    hass, config_entry, mock_flow_api, mock_password_login
+):
+    config_entry.add_to_hass(hass)
+
+    result = await _start_reconfigure(hass, config_entry, "password_school")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"school": "Lyceum"}
+    )
+    schema = {str(k): k for k in result["data_schema"].schema}
+    assert schema["remember"].default() is False
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"school_id": "uuid-2", "username": "123456", "password": "geheim", "remember": True},
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["password"] == "geheim"
+    assert config_entry.data["username"] == "123456"
+    assert config_entry.data["school_id"] == "uuid-2"
+    assert config_entry.data["school"] == "Maerlant Lyceum"
+
+    # Next time the box starts ticked; unticking removes what was stored.
+    result = await _start_reconfigure(hass, config_entry, "password_school")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"school": "Lyceum"}
+    )
+    schema = {str(k): k for k in result["data_schema"].schema}
+    assert schema["remember"].default() is True
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"school_id": "uuid-2", "username": "123456", "password": "geheim", "remember": False},
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert "password" not in config_entry.data
+    assert "username" not in config_entry.data
+    assert config_entry.data[CONF_REFRESH_TOKEN]
+
+
+async def test_browser_route_keeps_stored_credentials(
+    hass, config_entry, mock_flow_api, tokens
+):
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, data={**config_entry.data, "username": "u", "password": "p", "school_id": "s"}
+    )
+    result = await _start_reconfigure(hass, config_entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_REDIRECT_URL: REDIRECT}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["password"] == "p"

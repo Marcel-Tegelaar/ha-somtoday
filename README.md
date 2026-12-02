@@ -179,7 +179,13 @@ Assistant now offers two routes: the browser route above, and **With username
 and password**. The second asks for your school, username and password and
 signs in on Somtoday's own login page for you. It only works for schools that
 use a Somtoday account (no Microsoft/Google/school-portal SSO, no two-factor
-step). The password is used for that one login and is not stored.
+step). The password is used for that one login and is not stored, unless you
+tick **Remember these credentials**: then Home Assistant signs in again on its
+own whenever Somtoday drops the session, and only asks you when that fails
+(for example after a password change). Remembered credentials are stored
+unencrypted in Home Assistant's configuration, like other integrations that
+keep a password, and are redacted from diagnostics. Sign in again without the
+box ticked to remove them.
 
 The same flow can be started from a dashboard: see
 [`examples/dashboards/login_button.yaml`](examples/dashboards/login_button.yaml).

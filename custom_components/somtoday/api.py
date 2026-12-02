@@ -355,6 +355,8 @@ class SomtodayApiClient:
             _LOGGER.debug("Somtoday returned 401 for %s, refreshing token", path)
             await self._async_force_refresh()
             status, data, headers = await self._async_request(path, params, start)
+            if status == 401 and await self._auth.async_try_relogin():
+                status, data, headers = await self._async_request(path, params, start)
             if status == 401:
                 # Retryable for a while; only a lasting refusal asks for a
                 # new login (see SomtodayAuth.session_rejected).

@@ -19,6 +19,8 @@ from .coordinator import StudentData
 
 # Everything secret or account-identifying on the config entry itself.
 TO_REDACT = {
+    "password",
+    "username",
     "refresh_token",
     "access_token",
     "id_token",

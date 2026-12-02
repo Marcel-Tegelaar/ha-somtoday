@@ -56,11 +56,15 @@
       },
       "password_login": {
         "title": "Inloggen bij Somtoday",
-        "description": "Home Assistant logt met deze gegevens in op de echte inlogpagina van Somtoday en bewaart daarna alleen het sessietoken. Het wachtwoord wordt één keer gebruikt en niet opgeslagen.",
+        "description": "Home Assistant logt met deze gegevens in op de echte inlogpagina van Somtoday. Zonder *Inloggegevens bewaren* wordt het wachtwoord één keer gebruikt en niet opgeslagen; alleen het sessietoken blijft bewaard.",
         "data": {
           "school_id": "School",
           "username": "Gebruikersnaam",
-          "password": "Wachtwoord"
+          "password": "Wachtwoord",
+          "remember": "Inloggegevens bewaren"
+        },
+        "data_description": {
+          "remember": "Dan logt Home Assistant zelf opnieuw in als Somtoday de sessie verbreekt. Gebruikersnaam en wachtwoord worden dan onversleuteld in de configuratie van Home Assistant bewaard (zoals bij andere integraties met een wachtwoord). Vink uit om bewaarde gegevens te wissen."
         }
       }
     },

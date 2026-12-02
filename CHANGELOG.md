@@ -14,6 +14,11 @@ releases, where this file is consolidated into one summary per real version.
   password) and keeps only the refresh token. Schools with SSO or a two-factor
   step are detected and pointed to the browser route. A dashboard example
   starts this flow from an "Inloggen" button when the session is gone.
+- **Remember credentials (optional).** With *Remember these credentials*
+  ticked, Home Assistant stores school, username and password and signs in
+  again by itself when Somtoday drops the session; a failed attempt waits
+  30 minutes and then falls back to the normal re-login request. Unticking
+  removes them. Diagnostics redact username and password.
 - `tools/somtoday_login.py`: the same login from a terminal, printing the
   `somtoday://` address for the browser-route form.
 

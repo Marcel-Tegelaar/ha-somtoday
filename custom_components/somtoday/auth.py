@@ -18,7 +18,7 @@ import logging
 import re
 import secrets
 import string
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -88,6 +88,10 @@ class SomtodaySessionRejected(SomtodayAuthError):
 # How long Somtoday may keep refusing the session before Home Assistant asks
 # the user to sign in again. Short Somtoday hiccups must not cost a login.
 SESSION_REJECTION_GRACE = timedelta(hours=6)
+
+# After a failed automatic re-login with stored credentials, wait this long
+# before trying again: a wrong password must not hammer Somtoday's login page.
+RELOGIN_COOLDOWN = timedelta(minutes=30)
 
 
 @dataclass
@@ -388,13 +392,53 @@ class SomtodayAuth:
         tokens: SomtodayTokens,
         on_tokens_updated: Callable[[SomtodayTokens], None] | None = None,
         rejections: RejectionClock | None = None,
+        relogin: Callable[[], Awaitable[SomtodayTokens]] | None = None,
     ) -> None:
-        """Initialise with an already-obtained token set."""
+        """Initialise with an already-obtained token set.
+
+        ``relogin``, when given, signs in from scratch with stored credentials.
+        It is tried once when Somtoday refuses the session, before anything
+        is reported as a failure.
+        """
         self._session = session
         self._tokens = tokens
         self._on_tokens_updated = on_tokens_updated
         self._rejections = rejections if rejections is not None else RejectionClock()
         self._lock = asyncio.Lock()
+        self._relogin = relogin
+        self._relogin_failed_at: datetime | None = None
+
+    async def async_try_relogin(self) -> bool:
+        """Sign in again with stored credentials; ``True`` when that worked.
+
+        Never raises: a failed attempt is logged and only blocks new attempts
+        for :data:`RELOGIN_COOLDOWN`, so the normal grace and reauth handling
+        still applies.
+        """
+        if self._relogin is None:
+            return False
+        now = datetime.now(timezone.utc)
+        if (
+            self._relogin_failed_at is not None
+            and now - self._relogin_failed_at < RELOGIN_COOLDOWN
+        ):
+            return False
+        try:
+            tokens = await self._relogin()
+        except Exception as err:  # noqa: BLE001 - any failure falls back to reauth
+            self._relogin_failed_at = now
+            _LOGGER.warning(
+                "Signing in to Somtoday again with the stored credentials failed: %s",
+                err,
+            )
+            return False
+        _LOGGER.info("Signed in to Somtoday again with the stored credentials")
+        self._relogin_failed_at = None
+        self._rejections.since = None
+        self._tokens = tokens
+        if self._on_tokens_updated is not None:
+            self._on_tokens_updated(tokens)
+        return True
 
     def session_rejected(self, err: SomtodaySessionRejected) -> SomtodayAuthError:
         """Return the error to raise for a refused session.
@@ -444,7 +488,13 @@ class SomtodayAuth:
                 tokens = await async_refresh_tokens(
                     self._session, self._tokens.refresh_token
                 )
+            except SomtodayInvalidAuth:
+                if await self.async_try_relogin():
+                    return self._tokens.access_token
+                raise
             except SomtodaySessionRejected as err:
+                if await self.async_try_relogin():
+                    return self._tokens.access_token
                 raise self.session_rejected(err) from err
             self._rejections.since = None
             # Refresh responses can omit account metadata. The parser has to

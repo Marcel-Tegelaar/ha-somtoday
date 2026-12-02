@@ -9,6 +9,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -22,6 +23,8 @@ from .confidential import async_get_records
 from .const import (
     CONF_API_URL,
     CONF_REFRESH_TOKEN,
+    CONF_SCHOOL,
+    CONF_SCHOOL_ID,
     CONF_TENANT,
     DEFAULT_API_URL,
     DOMAIN,
@@ -32,6 +35,7 @@ from .const import (
 )
 from .coordinator import SomtodayCoordinator
 from .extras import SeenRecords
+from .login_form import School, async_password_login
 from .planner import SomtodayPlanner
 
 _LOGGER = logging.getLogger(__name__)
@@ -85,7 +89,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SomtodayConfigEntry) -> 
         .setdefault(entry.entry_id, RejectionClock())
     )
     auth = SomtodayAuth(
-        session, tokens, on_tokens_updated=persist_tokens, rejections=rejections
+        session,
+        tokens,
+        on_tokens_updated=persist_tokens,
+        rejections=rejections,
+        relogin=_stored_relogin(hass, entry),
     )
     client = SomtodayApiClient(session, auth)
     coordinator = SomtodayCoordinator(hass, entry, client)
@@ -115,6 +123,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: SomtodayConfigEntry) -> 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _async_register_services(hass)
     return True
+
+
+def _stored_relogin(hass: HomeAssistant, entry: ConfigEntry):
+    """Return a re-login callable when the user chose to store credentials."""
+    data = entry.data
+    if not all(data.get(key) for key in (CONF_SCHOOL_ID, CONF_USERNAME, CONF_PASSWORD)):
+        return None
+
+    async def relogin() -> SomtodayTokens:
+        name = data.get(CONF_SCHOOL) or ""
+        return await async_password_login(
+            async_get_clientsession(hass),
+            School(id=data[CONF_SCHOOL_ID], name=name, label=name),
+            data[CONF_USERNAME],
+            data[CONF_PASSWORD],
+        )
+
+    return relogin
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SomtodayConfigEntry) -> bool:

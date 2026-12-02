@@ -50,6 +50,7 @@ from .const import (
     CONF_REDIRECT_URL,
     CONF_REFRESH_INTERVAL,
     CONF_REFRESH_TOKEN,
+    CONF_REMEMBER,
     CONF_SCHOOL,
     CONF_SCHOOL_ID,
     CONF_TENANT,
@@ -77,6 +78,10 @@ STEP_SCHEMA = vol.Schema({vol.Required(CONF_REDIRECT_URL): str})
 # unknown. Everything else — a wrong URL, the login page copied too early —
 # never got as far as sending a code, so the link the user already has open
 # stays valid and must not be replaced under them.
+# Stored only when the user opts in, so Home Assistant can sign in again on
+# its own when Somtoday drops the session.
+_CREDENTIAL_KEYS = frozenset({CONF_SCHOOL_ID, CONF_SCHOOL, CONF_USERNAME, CONF_PASSWORD})
+
 _SPENT_LINK_ERRORS = frozenset(
     {"invalid_auth", "cannot_connect", "no_students", "unknown"}
 )
@@ -247,8 +252,18 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
                 if tokens is not None:
                     identity, error = await self._async_identify(tokens)
                     if identity is not None:
+                        credentials = (
+                            {
+                                CONF_SCHOOL_ID: school.id,
+                                CONF_SCHOOL: school.name,
+                                CONF_USERNAME: self._username,
+                                CONF_PASSWORD: user_input[CONF_PASSWORD],
+                            }
+                            if user_input.get(CONF_REMEMBER)
+                            else None
+                        )
                         return await self._async_finish_password_login(
-                            identity, tokens
+                            identity, tokens, credentials
                         )
                 errors["base"] = error or "unknown"
                 placeholders["detail"] = detail
@@ -272,6 +287,9 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
                             autocomplete="current-password",
                         )
                     ),
+                    vol.Optional(
+                        CONF_REMEMBER, default=self._has_stored_credentials()
+                    ): bool,
                 }
             ),
             errors=errors,
@@ -299,24 +317,49 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
             return None, "cannot_connect", ""
         return tokens, None, ""
 
+    def _has_stored_credentials(self) -> bool:
+        """Return whether the entry this flow belongs to keeps credentials."""
+        if self.source not in (SOURCE_REAUTH, SOURCE_RECONFIGURE):
+            return False
+        entry = (
+            self._get_reauth_entry()
+            if self.source == SOURCE_REAUTH
+            else self._get_reconfigure_entry()
+        )
+        return bool(entry.data.get(CONF_PASSWORD))
+
     async def _async_finish_password_login(
-        self, identity: tuple[str, str], tokens: SomtodayTokens
+        self,
+        identity: tuple[str, str],
+        tokens: SomtodayTokens,
+        credentials: dict[str, str] | None,
     ) -> ConfigFlowResult:
-        """Bind the new session to the entry this flow belongs to."""
+        """Bind the new session to the entry this flow belongs to.
+
+        ``credentials`` is stored only when the user ticked "remember"; an
+        unticked box removes any credentials stored earlier.
+        """
         unique_id, title = identity
         await self.async_set_unique_id(unique_id)
-        if self.source == SOURCE_REAUTH:
+        if self.source in (SOURCE_REAUTH, SOURCE_RECONFIGURE):
             self._abort_if_unique_id_mismatch(reason="wrong_account")
-            return self.async_update_reload_and_abort(
-                self._get_reauth_entry(), data_updates=_entry_data(tokens)
+            entry = (
+                self._get_reauth_entry()
+                if self.source == SOURCE_REAUTH
+                else self._get_reconfigure_entry()
             )
-        if self.source == SOURCE_RECONFIGURE:
-            self._abort_if_unique_id_mismatch(reason="wrong_account")
-            return self.async_update_reload_and_abort(
-                self._get_reconfigure_entry(), data_updates=_entry_data(tokens)
-            )
+            data = {
+                key: value
+                for key, value in entry.data.items()
+                if key not in _CREDENTIAL_KEYS
+            }
+            data.update(_entry_data(tokens))
+            data.update(credentials or {})
+            return self.async_update_reload_and_abort(entry, data=data)
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(title=title, data=_entry_data(tokens))
+        return self.async_create_entry(
+            title=title, data={**_entry_data(tokens), **(credentials or {})}
+        )
 
     # ------------------------------------------------------------------
     # Shared helpers

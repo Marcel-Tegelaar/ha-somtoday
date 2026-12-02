@@ -56,11 +56,15 @@
       },
       "password_login": {
         "title": "Sign in to Somtoday",
-        "description": "Home Assistant signs in on Somtoday's own login page with these details and then only keeps the session token. The password is used once and is not stored.",
+        "description": "Home Assistant signs in on Somtoday's own login page with these details. Unless you tick *Remember*, the password is used once and not stored; only the session token is kept.",
         "data": {
           "school_id": "School",
           "username": "Username",
-          "password": "Password"
+          "password": "Password",
+          "remember": "Remember these credentials"
+        },
+        "data_description": {
+          "remember": "Lets Home Assistant sign in again on its own when Somtoday drops the session. The username and password are then stored unencrypted in Home Assistant's configuration (like other integrations that keep a password). Untick to remove stored credentials."
         }
       }
     },
