@@ -251,3 +251,20 @@ async def test_password_login_exchanges_the_code(monkeypatch, tokens):
     result = await login_form.async_password_login(object(), SCHOOL, "u", "p")
     assert result is tokens
     assert calls == [("the-code", "the-verifier")]
+
+
+async def test_form_posts_carry_origin_and_fetch_metadata(monkeypatch):
+    def final(mock):
+        mock.post(
+            PASSWORD_POST,
+            status=302,
+            headers={"Location": "somtoday://x/oauth/callback?code=c"},
+        )
+
+    _result, mock = await _code(lambda m: _happy(m, final=final))
+    for (method, _url), calls in mock.requests.items():
+        if method == "POST":
+            headers = calls[0].kwargs["headers"]
+            assert headers["Origin"] == "https://inloggen.somtoday.nl"
+            assert headers["Referer"].startswith("https://inloggen.somtoday.nl/?")
+            assert headers["Sec-Fetch-Site"] == "same-origin"

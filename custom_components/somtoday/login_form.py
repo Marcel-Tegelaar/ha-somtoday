@@ -221,21 +221,33 @@ class SomtodayFormLogin:
         self._session = session
 
     async def _request(
-        self, url: str, data: dict[str, str] | None = None
+        self, url: str, data: dict[str, str] | None = None, referer: str | None = None
     ) -> Page:
         """GET or POST, follow http redirects, stop at ``somtoday://``."""
         method = "POST" if data is not None else "GET"
         for _ in range(MAX_REDIRECTS):
+            headers = {
+                "User-Agent": USER_AGENT,
+                "Accept": "text/html,application/xhtml+xml",
+                "Accept-Language": "nl-NL,nl;q=0.9",
+            }
+            if method == "POST":
+                # Wicket's CSRF guard refuses a form POST without a matching
+                # Origin (HTTP 403), as a browser would always send one.
+                headers["Origin"] = f"https://{LOGIN_HOST}"
+                if referer:
+                    headers["Referer"] = referer
+            # Wicket's resource-isolation policy reads Fetch Metadata first.
+            headers["Sec-Fetch-Site"] = "same-origin" if referer else "none"
+            headers["Sec-Fetch-Mode"] = "navigate"
+            headers["Sec-Fetch-Dest"] = "document"
             async with self._session.request(
                 method,
-                url,
+                # encoded=True: keep Wicket's ``?0-1.-panel-…`` query verbatim.
+                URL(url, encoded=True),
                 data=data,
                 allow_redirects=False,
-                headers={
-                    "User-Agent": USER_AGENT,
-                    "Accept": "text/html,application/xhtml+xml",
-                    "Accept-Language": "nl-NL,nl;q=0.9",
-                },
+                headers=headers,
                 timeout=TIMEOUT,
             ) as resp:
                 if resp.status in (301, 302, 303, 307, 308):
@@ -312,7 +324,9 @@ class SomtodayFormLogin:
                     raise FormLoginError("invalid_credentials", "")
                 seen.add(key)
                 data = form_data(page, form, school, username, password)
-                page = await self._request(urljoin(page.url, form.action), data)
+                page = await self._request(
+                    urljoin(page.url, form.action), data, referer=page.url
+                )
             raise FormLoginError("login_changed", "too many steps")
         except _Redirect as redirect:
             try:
