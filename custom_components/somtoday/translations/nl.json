@@ -3,6 +3,14 @@
     "step": {
       "user": {
         "title": "Inloggen bij Somtoday",
+        "description": "Hoe wil je inloggen?",
+        "menu_options": {
+          "password_school": "Met gebruikersnaam en wachtwoord (Somtoday-account)",
+          "user_link": "Via de browser (elke school, ook SSO en tweestapsverificatie)"
+        }
+      },
+      "user_link": {
+        "title": "Inloggen bij Somtoday",
         "description": "De login van Somtoday werkt alleen in een echte browser, dus Home Assistant kan dat niet voor je doen. Drie stappen:\n\n1. Open [de Somtoday-inlogpagina]({auth_url}) in een nieuw browsertabblad en log in zoals je gewend bent (kies je school en daarna je eigen account — inloggen via school, Microsoft of Google werkt hier ook).\n2. Somtoday stuurt je daarna door naar een adres dat begint met `somtoday://`. Geen enkele browser kan dat openen, en **in dat adres staat de inlogcode**.\n3. Plak het hieronder.\n\n**Lijkt er na het inloggen helemaal niets te gebeuren? Dat is Chrome, en het inloggen is wél gelukt.** Chrome slikt doorverwijzingen naar onbekende protocollen geruisloos in, dus het adres komt nooit in de adresbalk. Zo lees je het toch uit: druk *vóór* het inloggen op F12, ga naar het tabblad **Network**, vink **Preserve log** aan en log dan in. Klik daarna in de lijst met verzoeken, druk op Ctrl+F en zoek op `somtoday://` — dat vindt precies het antwoord waar de code in staat. Kopieer daar de waarde van `location`; die hele regel hieronder plakken mag. (Zoeken is handiger dan scrollen: de lijst groeit naar beneden, dus je moet bij het laatste verzoek zijn, niet bij het eerste.)\n\nIn dat adres staat een eenmalige inlogcode — deel die met niemand. Home Assistant ziet je wachtwoord nooit.",
         "data": {
           "redirect_url": "Doorverwijsadres"

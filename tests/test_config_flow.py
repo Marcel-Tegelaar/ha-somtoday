@@ -46,17 +46,22 @@ def mock_flow_api(tokens):
         yield exchange, client
 
 
-async def _start(hass):
-    """Open the user flow and return its first result."""
-    return await hass.config_entries.flow.async_init(
+async def _start(hass, route="user_link"):
+    """Open the user flow, pick a route and return that step."""
+    result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "user"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": route}
     )
 
 
 async def test_form_offers_a_login_link(hass, mock_flow_api):
     result = await _start(hass)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "user_link"
     auth_url = result["description_placeholders"]["auth_url"]
     assert auth_url.startswith("https://inloggen.somtoday.nl/oauth2/authorize?")
     assert "code_challenge=" in auth_url
@@ -621,3 +626,19 @@ async def test_browser_route_keeps_stored_credentials(
     )
     assert result["reason"] == "reconfigure_successful"
     assert config_entry.data["password"] == "p"
+
+
+async def test_new_setup_with_password_and_remember(
+    hass, mock_flow_api, mock_password_login
+):
+    result = await _start(hass, "password_school")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"school": "Lyceum"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"school_id": "uuid-2", "username": "123456", "password": "geheim", "remember": True},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["password"] == "geheim"
+    assert result["data"][CONF_REFRESH_TOKEN] == "fictional-refresh-token"

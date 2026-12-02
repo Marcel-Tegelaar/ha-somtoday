@@ -14,6 +14,7 @@ releases, where this file is consolidated into one summary per real version.
   password) and keeps only the refresh token. Schools with SSO or a two-factor
   step are detected and pointed to the browser route. A dashboard example
   starts this flow from an "Inloggen" button when the session is gone.
+- **Initial setup offers both routes** too: browser, or username and password.
 - **Remember credentials (optional).** With *Remember these credentials*
   ticked, Home Assistant stores school, username and password and signs in
   again by itself when Somtoday drops the session; a failed attempt waits

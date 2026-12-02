@@ -110,17 +110,25 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle the initial login step."""
+        """Offer both sign-in routes."""
+        return self.async_show_menu(
+            step_id="user", menu_options=["password_school", "user_link"]
+        )
+
+    async def async_step_user_link(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle the initial login through the browser route."""
         if user_input is None:
-            return self._async_show_login_form("user")
+            return self._async_show_login_form("user_link")
 
         tokens, error = await self._async_tokens_from_input(user_input)
         if tokens is None:
-            return self._async_show_login_form("user", error)
+            return self._async_show_login_form("user_link", error)
 
         identity, error = await self._async_identify(tokens)
         if identity is None:
-            return self._async_show_login_form("user", error)
+            return self._async_show_login_form("user_link", error)
 
         unique_id, title = identity
         await self.async_set_unique_id(unique_id)
