@@ -23,9 +23,10 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import aiohttp
+from yarl import URL
 
 from .auth import (
     SomtodayTokens,
@@ -267,10 +268,18 @@ class SomtodayFormLogin:
         source = school_search_url(page)
         if not source:
             raise FormLoginError("login_changed", "school picker")
+        # Append the term by hand: passing ``params`` makes yarl rewrite the
+        # Wicket query key ``?0--panel-…`` into ``?0--panel-…=``, which
+        # Somtoday answers with 403.
+        sep = "&" if "?" in source else "?"
         async with self._session.get(
-            source,
-            params={"term": term},
-            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+            URL(f"{source}{sep}term={quote(term)}", encoded=True),
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json, text/javascript, */*; q=0.01",
+                "X-Requested-With": "XMLHttpRequest",
+                "Referer": page.url,
+            },
             timeout=TIMEOUT,
         ) as resp:
             if resp.status != 200:
