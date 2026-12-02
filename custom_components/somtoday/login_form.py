@@ -42,10 +42,9 @@ REDIRECT_SCHEME = "somtoday:"
 MAX_STEPS = 8
 MAX_REDIRECTS = 10
 TIMEOUT = aiohttp.ClientTimeout(total=30)
-USER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-)
+# An honest client name. Somtoday sits behind Cloudflare, which refuses a
+# browser User-Agent coming from a non-browser HTTP stack (HTTP 403).
+USER_AGENT = "HomeAssistant-Somtoday (+https://github.com/Marcel-Tegelaar/ha-somtoday)"
 
 # Field names on Somtoday's Wicket forms. Wicket numbers some of them per
 # render (``organisatieSearchField--selected-value-2``), so match loosely.
@@ -247,7 +246,10 @@ class SomtodayFormLogin:
                         method, data = "GET", None
                     continue
                 if resp.status >= 400:
-                    raise FormLoginError("cannot_connect", f"HTTP {resp.status}")
+                    raise FormLoginError(
+                        "cannot_connect",
+                        f"HTTP {resp.status} on {urlparse(str(resp.url)).path or '/'}",
+                    )
                 host = urlparse(str(resp.url)).hostname or ""
                 if host != LOGIN_HOST:
                     raise FormLoginError("sso_school", host)
@@ -272,7 +274,7 @@ class SomtodayFormLogin:
             timeout=TIMEOUT,
         ) as resp:
             if resp.status != 200:
-                raise FormLoginError("cannot_connect", f"HTTP {resp.status}")
+                raise FormLoginError("cannot_connect", f"HTTP {resp.status} on school search")
             raw: Any = await resp.json(content_type=None)
         return [
             School(id=str(m["id"]), name=str(m["value"]), label=str(m["label"]))
