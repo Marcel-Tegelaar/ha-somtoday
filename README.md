@@ -155,6 +155,23 @@ This is not a workaround for a bug on our side. Somtoday's OAuth client only
 accepts its own `somtoday://` redirect address — every alternative is rejected
 with HTTP 400 — so there is no redirect a browser could display instead.
 
+### Without a browser: the terminal script
+
+If neither the helper nor DevTools works for you, `tools/somtoday_login.py`
+walks Somtoday's login page from the terminal and prints the `somtoday://`
+address. It needs only Python 3:
+
+```console
+python3 tools/somtoday_login.py "<the login link from the Home Assistant form>"
+```
+
+It asks for your school, username and password (the password is not echoed
+and only goes to `inloggen.somtoday.nl`), then prints the line to paste into
+Home Assistant. It only works for schools that use a Somtoday username and
+password: schools with Microsoft/Google/school-portal SSO are detected and
+refused. Because it reads Somtoday's login form, a change to that page can
+break it; the script then stops with a message instead of guessing.
+
 ### About the code
 
 It is single-use and expires within a few minutes. If Somtoday *rejects* it,
