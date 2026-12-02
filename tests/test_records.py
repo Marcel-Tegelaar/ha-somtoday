@@ -224,9 +224,34 @@ def test_parse_conversation_received_and_unread():
     assert message.attachments == 1
 
 
-def test_sent_and_deleted_conversations_are_skipped():
-    assert parse_conversation({"boodschappen": [_message(1, sent_by_user=True)]}) is None
+def test_sent_conversation_lands_in_the_sent_folder():
+    message = parse_conversation(
+        {"boodschappen": [_message(1, sent_by_user=True)], "datumOudsteOngelezenBoodschap": "x"}
+    )
+    assert message.folder == "sent"
+    assert message.sender == "Ik"
+    assert message.unread is False
+    assert message.as_dict()["folder"] == "sent"
+
+
+def test_received_conversation_lands_in_the_inbox():
+    message = parse_conversation({"boodschappen": [_message(1)]})
+    assert message.folder == "inbox"
+    assert message.recipients == ()
+
+
+def test_deleted_conversations_are_skipped():
     assert parse_conversation({"boodschappen": [_message(1, active=False)]}) is None
+
+
+def test_conversation_without_self_link_gets_a_stable_id():
+    raw = _message(1)
+    raw["links"] = [{"rel": "other", "id": 42}]
+    assert parse_conversation({"boodschappen": [raw]}).uid == "42"
+    raw["links"] = []
+    first = parse_conversation({"boodschappen": [raw]}).uid
+    assert first.startswith("c")
+    assert parse_conversation({"boodschappen": [raw]}).uid == first
 
 
 def _client(**overrides):

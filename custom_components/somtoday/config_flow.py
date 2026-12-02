@@ -9,11 +9,14 @@ from typing import Any
 import aiohttp
 import voluptuous as vol
 from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
 )
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -21,6 +24,9 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .api import SomtodayApiClient, SomtodayApiError
@@ -44,6 +50,8 @@ from .const import (
     CONF_REDIRECT_URL,
     CONF_REFRESH_INTERVAL,
     CONF_REFRESH_TOKEN,
+    CONF_SCHOOL,
+    CONF_SCHOOL_ID,
     CONF_TENANT,
     CONFIDENTIAL_CATEGORIES,
     DAYS_AHEAD_OPTIONS,
@@ -51,6 +59,12 @@ from .const import (
     DEFAULT_REFRESH_INTERVAL,
     DOMAIN,
     REFRESH_INTERVAL_OPTIONS,
+)
+from .login_form import (
+    FormLoginError,
+    School,
+    async_password_login,
+    async_search_schools,
 )
 from .models import parse_student
 
@@ -84,6 +98,9 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialise the per-flow PKCE state."""
         self._code_verifier: str | None = None
         self._state: str | None = None
+        self._schools: list[School] = []
+        self._school_term = ""
+        self._username = ""
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -110,7 +127,9 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
         """Start reauthentication after Somtoday rejected the stored session."""
-        return await self.async_step_reauth_confirm()
+        return self.async_show_menu(
+            step_id="reauth", menu_options=["password_school", "reauth_confirm"]
+        )
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
@@ -141,16 +160,25 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Let the user deliberately replace the stored Somtoday session."""
+        return self.async_show_menu(
+            step_id="reconfigure",
+            menu_options=["password_school", "reconfigure_link"],
+        )
+
+    async def async_step_reconfigure_link(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Replace the stored session through the browser route."""
         if user_input is None:
-            return self._async_show_login_form("reconfigure")
+            return self._async_show_login_form("reconfigure_link")
 
         tokens, error = await self._async_tokens_from_input(user_input)
         if tokens is None:
-            return self._async_show_login_form("reconfigure", error)
+            return self._async_show_login_form("reconfigure_link", error)
 
         identity, error = await self._async_identify(tokens)
         if identity is None:
-            return self._async_show_login_form("reconfigure", error)
+            return self._async_show_login_form("reconfigure_link", error)
 
         unique_id, _title = identity
         # A manual refresh must not silently bind this entry to another account.
@@ -160,6 +188,135 @@ class SomtodayConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_update_reload_and_abort(
             self._get_reconfigure_entry(), data_updates=_entry_data(tokens)
         )
+
+    # ------------------------------------------------------------------
+    # Username + password route (reauth and reconfigure)
+    # ------------------------------------------------------------------
+
+    async def async_step_password_school(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask which school, and look it up in Somtoday's school picker."""
+        errors: dict[str, str] = {}
+        placeholders = {"detail": ""}
+        if user_input is not None:
+            self._school_term = user_input[CONF_SCHOOL].strip()
+            try:
+                schools = await async_search_schools(self._school_term)
+            except FormLoginError as err:
+                _LOGGER.warning("Searching Somtoday schools failed: %s", err)
+                errors["base"] = err.reason
+                placeholders["detail"] = err.detail
+            else:
+                if schools:
+                    self._schools = schools
+                    return await self.async_step_password_login()
+                errors[CONF_SCHOOL] = "no_school"
+
+        return self.async_show_form(
+            step_id="password_school",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_SCHOOL, default=self._school_term): str}
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def async_step_password_login(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Sign in on Somtoday's own login pages with username and password.
+
+        The password is used for this one login and then dropped: it is not
+        stored in the entry, not logged, and not kept on the flow.
+        """
+        errors: dict[str, str] = {}
+        placeholders = {"detail": ""}
+        if user_input is not None:
+            self._username = user_input[CONF_USERNAME].strip()
+            school = next(
+                (s for s in self._schools if s.id == user_input[CONF_SCHOOL_ID]),
+                None,
+            )
+            if school is None:
+                errors[CONF_SCHOOL_ID] = "no_school"
+            else:
+                tokens, error, detail = await self._async_password_tokens(
+                    school, user_input[CONF_PASSWORD]
+                )
+                if tokens is not None:
+                    identity, error = await self._async_identify(tokens)
+                    if identity is not None:
+                        return await self._async_finish_password_login(
+                            identity, tokens
+                        )
+                errors["base"] = error or "unknown"
+                placeholders["detail"] = detail
+
+        options = [SelectOptionDict(value=s.id, label=s.label) for s in self._schools]
+        return self.async_show_form(
+            step_id="password_login",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_SCHOOL_ID, default=self._schools[0].id
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options, mode=SelectSelectorMode.DROPDOWN
+                        )
+                    ),
+                    vol.Required(CONF_USERNAME, default=self._username): str,
+                    vol.Required(CONF_PASSWORD): TextSelector(
+                        TextSelectorConfig(
+                            type=TextSelectorType.PASSWORD,
+                            autocomplete="current-password",
+                        )
+                    ),
+                }
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def _async_password_tokens(
+        self, school: School, password: str
+    ) -> tuple[SomtodayTokens | None, str | None, str]:
+        """Run the form login; return ``(tokens, error_key, detail)``."""
+        session = async_get_clientsession(self.hass)
+        try:
+            tokens = await async_password_login(
+                session, school, self._username, password
+            )
+        except FormLoginError as err:
+            # err never carries the password; its detail is Somtoday's own
+            # message or a host name.
+            _LOGGER.warning("Somtoday password login failed: %s", err)
+            return None, err.reason, err.detail
+        except SomtodayInvalidAuth:
+            return None, "invalid_auth", ""
+        except SomtodayAuthError as err:
+            _LOGGER.error("Somtoday token exchange failed: %s", err)
+            return None, "cannot_connect", ""
+        return tokens, None, ""
+
+    async def _async_finish_password_login(
+        self, identity: tuple[str, str], tokens: SomtodayTokens
+    ) -> ConfigFlowResult:
+        """Bind the new session to the entry this flow belongs to."""
+        unique_id, title = identity
+        await self.async_set_unique_id(unique_id)
+        if self.source == SOURCE_REAUTH:
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+            return self.async_update_reload_and_abort(
+                self._get_reauth_entry(), data_updates=_entry_data(tokens)
+            )
+        if self.source == SOURCE_RECONFIGURE:
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
+            return self.async_update_reload_and_abort(
+                self._get_reconfigure_entry(), data_updates=_entry_data(tokens)
+            )
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=title, data=_entry_data(tokens))
 
     # ------------------------------------------------------------------
     # Shared helpers

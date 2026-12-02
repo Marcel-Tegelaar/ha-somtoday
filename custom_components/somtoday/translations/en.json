@@ -11,6 +11,14 @@
           "redirect_url": "The somtoday://... address, from the address bar or from the `location` header in DevTools. The whole header line is fine."
         }
       },
+      "reauth": {
+        "title": "Sign in to Somtoday again",
+        "description": "Somtoday no longer accepts the stored session. How do you want to sign in?",
+        "menu_options": {
+          "password_school": "With username and password (Somtoday account)",
+          "reauth_confirm": "Through the browser (any school, SSO and two-factor too)"
+        }
+      },
       "reauth_confirm": {
         "title": "Sign in to Somtoday again",
         "description": "Somtoday no longer accepts the stored session, so it needs a fresh sign-in.\n\nSomtoday's login only works in a real browser, so Home Assistant cannot do it for you. Three steps:\n\n1. Open [the Somtoday login page]({auth_url}) in a new browser tab and sign in as usual (pick your school, then your own account — school SSO and two-factor both work here).\n2. Somtoday then redirects to an address starting with `somtoday://`. No browser can open that, and **that address carries the login code**.\n3. Paste it below.\n\n**Nothing seems to happen after signing in? That is Chrome, and the login did work.** Chrome swallows redirects to unknown schemes without a word, so the address never reaches the address bar. To read it out: press F12 *before* signing in, open the **Network** tab, tick **Preserve log**, then sign in. Now click inside the request list and press Ctrl+F, and search for `somtoday://` — that finds the one response holding the code. Copy its `location` value; pasting the whole line below is fine. (Searching beats scrolling: the list grows downwards, so the request you want is the last one, not the first.)\n\nThat address contains a single-use login code — never share it with anyone. Home Assistant never sees your password.",
@@ -23,12 +31,36 @@
       },
       "reconfigure": {
         "title": "Refresh Somtoday credentials",
+        "description": "How do you want to sign in?",
+        "menu_options": {
+          "password_school": "With username and password (Somtoday account)",
+          "reconfigure_link": "Through the browser (any school, SSO and two-factor too)"
+        }
+      },
+      "reconfigure_link": {
+        "title": "Refresh Somtoday credentials",
         "description": "Use this when you want to replace the stored Somtoday session manually.\n\n1. Open [the Somtoday login page]({auth_url}) and sign in.\n2. Let the Somtoday Login Helper copy the `somtoday://` redirect, or find its `location` response header in the browser's Network tools.\n3. Paste the address below.\n\nThe login code is single-use. Home Assistant never sees your password.",
         "data": {
           "redirect_url": "Redirect address"
         },
         "data_description": {
           "redirect_url": "The somtoday://... address copied by the Login Helper or from the `location` response header."
+        }
+      },
+      "password_school": {
+        "title": "Which school?",
+        "description": "Type (part of) the school name as you would on Somtoday's login page.\n\nThis route only works for schools where you sign in with a Somtoday username and password. Schools that use Microsoft, Google or a school portal need the browser route.",
+        "data": {
+          "school": "School"
+        }
+      },
+      "password_login": {
+        "title": "Sign in to Somtoday",
+        "description": "Home Assistant signs in on Somtoday's own login page with these details and then only keeps the session token. The password is used once and is not stored.",
+        "data": {
+          "school_id": "School",
+          "username": "Username",
+          "password": "Password"
         }
       }
     },
@@ -39,7 +71,12 @@
       "invalid_auth": "Somtoday rejected the login code. Codes expire within a few minutes, so open the link above and sign in again.",
       "cannot_connect": "Could not reach Somtoday. Check your internet connection and try again.",
       "no_students": "Signed in successfully, but this account has no students linked to it.",
-      "unknown": "Something unexpected went wrong. Please try again."
+      "unknown": "Something unexpected went wrong. Please try again.",
+      "no_school": "No school found with that name. Try a different part of the name.",
+      "invalid_credentials": "Somtoday did not accept the login. {detail}",
+      "sso_school": "This school signs in through another site ({detail}), such as Microsoft or Google. Use the browser route instead.",
+      "unsupported_step": "Somtoday asks for something Home Assistant cannot fill in ({detail}), for example a two-factor code. Use the browser route instead.",
+      "login_changed": "Somtoday's login page looks different than expected ({detail}). Use the browser route, and please report this."
     },
     "abort": {
       "already_configured": "This Somtoday account has already been added.",

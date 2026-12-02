@@ -5,6 +5,23 @@ Development happens in beta releases (`X.Y.Z-beta.N`) between occasional real
 releases, where this file is consolidated into one summary per real version.
 
 
+## 0.2.1
+
+### Added
+- **Sign in again with username and password.** Reauth and Reconfigure now
+  open with a choice: the browser route, or *With username and password*,
+  where Home Assistant fills in Somtoday's own login form (school, username,
+  password) and keeps only the refresh token. Schools with SSO or a two-factor
+  step are detected and pointed to the browser route. A dashboard example
+  starts this flow from an "Inloggen" button when the session is gone.
+- `tools/somtoday_login.py`: the same login from a terminal, printing the
+  `somtoday://` address for the browser-route form.
+
+### Changed
+- Messages now include threads the account sent itself, with `folder`
+  (`inbox` or `sent`) and `recipients`; a sent thread is never unread. Threads
+  without a self link get a stable id instead of being dropped.
+
 ## 0.2.0
 
 ### Added

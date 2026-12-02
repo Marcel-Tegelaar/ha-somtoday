@@ -32,7 +32,9 @@ EVENT_NEW_RECORD = "somtoday_new_record"
 # The password grant documented by the community is dead — Somtoday answers
 # "Invalid grant: Password grant is disabled for insecure clients" — and the
 # alternative of POSTing to the login page's Wicket form fields is HTML
-# scraping that breaks on every UI change. Do not reintroduce either.
+# scraping that can break on a UI change. The password grant stays out; the
+# form login lives in ``login_form`` as an optional extra route for reauth and
+# reconfigure only, next to the browser route that works for every school.
 ORGANISATIONS_URL = "https://servers.somtoday.nl/organisaties.json"
 AUTHORIZE_URL = "https://inloggen.somtoday.nl/oauth2/authorize"
 TOKEN_URL = "https://inloggen.somtoday.nl/oauth2/token"
@@ -58,6 +60,8 @@ CONF_ACCOUNT_ID = "account_id"
 
 # Config-flow form fields.
 CONF_AUTH_URL = "auth_url"
+CONF_SCHOOL = "school"
+CONF_SCHOOL_ID = "school_id"
 CONF_REDIRECT_URL = "redirect_url"
 
 # --------------------------------------------------------------------------

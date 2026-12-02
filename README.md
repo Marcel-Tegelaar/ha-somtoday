@@ -172,6 +172,18 @@ password: schools with Microsoft/Google/school-portal SSO are detected and
 refused. Because it reads Somtoday's login form, a change to that page can
 break it; the script then stops with a message instead of guessing.
 
+### Signing in again with username and password
+
+When Somtoday drops the session, or when you choose **Reconfigure**, Home
+Assistant now offers two routes: the browser route above, and **With username
+and password**. The second asks for your school, username and password and
+signs in on Somtoday's own login page for you. It only works for schools that
+use a Somtoday account (no Microsoft/Google/school-portal SSO, no two-factor
+step). The password is used for that one login and is not stored.
+
+The same flow can be started from a dashboard: see
+[`examples/dashboards/login_button.yaml`](examples/dashboards/login_button.yaml).
+
 ### About the code
 
 It is single-use and expires within a few minutes. If Somtoday *rejects* it,
@@ -209,7 +221,7 @@ your Somtoday password.
 | Two-factor authentication | ✅ | Same reason |
 | Automatic token refresh | ✅ | Refresh tokens rotate and are re-persisted each poll |
 | Re-authentication when the session dies | ✅ | Home Assistant prompts with the same paste flow |
-| Username + password entered in Home Assistant | ❌ | Somtoday disabled the password grant: it answers `Password grant is disabled for insecure clients`. The remaining option is scraping Somtoday's login form, which breaks on every UI change and fails outright on SSO schools. Deliberately not implemented. |
+| Username + password entered in Home Assistant | ✅ for re-login, Somtoday accounts only | Offered next to the browser route when signing in again or reconfiguring. Home Assistant fills in Somtoday's own login form once and keeps only the refresh token, never the password. Schools with SSO or a two-factor step are detected and sent to the browser route. Because it reads Somtoday's login page, a change there can break it. (Somtoday's OAuth password grant itself stays disabled: `Password grant is disabled for insecure clients`.) |
 
 ### Options
 

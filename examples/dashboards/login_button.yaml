@@ -1,0 +1,48 @@
+# Show an "Inloggen" button instead of the timetable when Somtoday has
+# dropped the session.
+#
+# 1. Create a template binary sensor helper (Settings → Devices & services →
+#    Helpers → Create helper → Template → Binary sensor), named for example
+#    "Somtoday inloggen nodig", with this state template. Replace <entry_id>
+#    with the Somtoday entry id (Settings → Somtoday → ⋮ → the id in the URL)
+#    and <naam> with the student's entity name:
+#
+#      {% set s = config_entry_attr('<entry_id>', 'state') | string %}
+#      {% set u = states.sensor.somtoday_<naam>_laatste_update %}
+#      {{ s == 'setup_error'
+#         or (s == 'loaded' and u is not none and u.state == 'unavailable'
+#             and (now() - u.last_changed).total_seconds() > 10800) }}
+#
+#    It turns on when the entry failed to set up (the session is gone), or when
+#    the entities have been unavailable for three hours while it is loaded.
+#
+# 2. Use the two conditional cards below. The button opens the integration
+#    page, where "Re-authenticate" / "Reconfigure" offers both sign-in routes,
+#    including "With username and password".
+type: vertical-stack
+cards:
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: binary_sensor.somtoday_inloggen_nodig
+        state_not: "on"
+    card:
+      type: calendar
+      entities:
+        - calendar.somtoday_<naam>_rooster
+      initial_view: listWeek
+
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: binary_sensor.somtoday_inloggen_nodig
+        state: "on"
+    card:
+      type: button
+      name: Inloggen
+      icon: mdi:school
+      icon_height: 64px
+      show_state: false
+      tap_action:
+        action: navigate
+        navigation_path: /config/integrations/integration/somtoday

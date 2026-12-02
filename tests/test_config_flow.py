@@ -18,6 +18,7 @@ from custom_components.somtoday.const import (
     CONF_REFRESH_TOKEN,
     DOMAIN,
 )
+from custom_components.somtoday.login_form import FormLoginError, School
 
 from . import payloads
 
@@ -230,11 +231,28 @@ async def test_multiple_students_land_in_the_title(hass, mock_flow_api):
 # --------------------------------------------------------------------------
 
 
-async def _start_reauth(hass, config_entry):
-    return await hass.config_entries.flow.async_init(
+async def _start_reauth(hass, config_entry, route="reauth_confirm"):
+    result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={"source": SOURCE_REAUTH, "entry_id": config_entry.entry_id},
         data=config_entry.data,
+    )
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "reauth"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": route}
+    )
+
+
+async def _start_reconfigure(hass, config_entry, route="reconfigure_link"):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_RECONFIGURE, "entry_id": config_entry.entry_id},
+    )
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "reconfigure"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": route}
     )
 
 
@@ -301,15 +319,9 @@ async def test_reconfigure_replaces_the_stored_token(
     config_entry.add_to_hass(hass)
     tokens.refresh_token = "manually-renewed-refresh-token"
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": SOURCE_RECONFIGURE,
-            "entry_id": config_entry.entry_id,
-        },
-    )
+    result = await _start_reconfigure(hass, config_entry)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "reconfigure"
+    assert result["step_id"] == "reconfigure_link"
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_REDIRECT_URL: REDIRECT}
@@ -329,13 +341,7 @@ async def test_reconfigure_with_a_different_account_aborts(
         "links": [{"id": 999999, "rel": "self", "type": "account.RAccount"}]
     }
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": SOURCE_RECONFIGURE,
-            "entry_id": config_entry.entry_id,
-        },
-    )
+    result = await _start_reconfigure(hass, config_entry)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_REDIRECT_URL: REDIRECT}
     )
@@ -416,3 +422,149 @@ async def test_a_choice_that_no_longer_exists_falls_back(hass, config_entry, moc
     schema = result["data_schema"].schema
     default = next(key.default() for key in schema if key == CONF_DAYS_AHEAD)
     assert default == "56"
+
+
+# --------------------------------------------------------------------------
+# Username + password route
+# --------------------------------------------------------------------------
+
+SCHOOLS = [
+    School(id="uuid-1", name="Lyceum Ypenburg", label="Lyceum Ypenburg - DEN HAAG"),
+    School(id="uuid-2", name="Maerlant Lyceum", label="Maerlant Lyceum - DEN HAAG"),
+]
+
+
+@pytest.fixture
+def mock_password_login(tokens):
+    with (
+        patch(
+            "custom_components.somtoday.config_flow.async_search_schools",
+            AsyncMock(return_value=SCHOOLS),
+        ) as search,
+        patch(
+            "custom_components.somtoday.config_flow.async_password_login",
+            AsyncMock(return_value=tokens),
+        ) as login,
+    ):
+        yield search, login
+
+
+async def _password_steps(hass, result, password="geheim"):
+    assert result["step_id"] == "password_school"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"school": "Lyceum"}
+    )
+    assert result["step_id"] == "password_login"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"school_id": "uuid-2", "username": " 123456 ", "password": password},
+    )
+
+
+async def test_reconfigure_with_password(
+    hass, config_entry, mock_flow_api, mock_password_login, tokens
+):
+    config_entry.add_to_hass(hass)
+    tokens.refresh_token = "password-refresh-token"
+    search, login = mock_password_login
+
+    result = await _start_reconfigure(hass, config_entry, "password_school")
+    result = await _password_steps(hass, result)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data[CONF_REFRESH_TOKEN] == "password-refresh-token"
+    assert "geheim" not in str(config_entry.data)
+    search.assert_awaited_once_with("Lyceum")
+    _session, school, username, password = login.await_args.args
+    assert (school.id, username, password) == ("uuid-2", "123456", "geheim")
+
+
+async def test_reauth_with_password(
+    hass, config_entry, mock_flow_api, mock_password_login, tokens
+):
+    config_entry.add_to_hass(hass)
+    tokens.refresh_token = "password-refresh-token"
+
+    result = await _start_reauth(hass, config_entry, "password_school")
+    result = await _password_steps(hass, result)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert config_entry.data[CONF_REFRESH_TOKEN] == "password-refresh-token"
+
+
+async def test_password_login_wrong_account_aborts(
+    hass, config_entry, mock_flow_api, mock_password_login
+):
+    config_entry.add_to_hass(hass)
+    _exchange, client = mock_flow_api
+    client.async_get_account.return_value = {
+        "links": [{"id": 999999, "rel": "self", "type": "account.RAccount"}]
+    }
+    result = await _start_reconfigure(hass, config_entry, "password_school")
+    result = await _password_steps(hass, result)
+    assert result["reason"] == "wrong_account"
+
+
+@pytest.mark.parametrize(
+    ("raised", "error"),
+    [
+        (FormLoginError("invalid_credentials", "Ongeldig wachtwoord"), "invalid_credentials"),
+        (FormLoginError("sso_school", "login.microsoftonline.com"), "sso_school"),
+        (FormLoginError("unsupported_step", "totpField"), "unsupported_step"),
+        (SomtodayInvalidAuth("dead"), "invalid_auth"),
+        (SomtodayAuthError("down"), "cannot_connect"),
+    ],
+)
+async def test_password_login_errors_re_render_the_form(
+    hass, config_entry, mock_flow_api, mock_password_login, raised, error
+):
+    config_entry.add_to_hass(hass)
+    _search, login = mock_password_login
+    login.side_effect = raised
+
+    result = await _start_reconfigure(hass, config_entry, "password_school")
+    result = await _password_steps(hass, result)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "password_login"
+    assert result["errors"] == {"base": error}
+    if isinstance(raised, FormLoginError):
+        assert result["description_placeholders"]["detail"] == raised.detail
+    # The username survives, the password is never echoed back as a default.
+    schema = {str(k): k for k in result["data_schema"].schema}
+    assert schema["username"].default() == "123456"
+    assert not callable(getattr(schema["password"], "default", None)) or (
+        schema["password"].default() in (None, "")
+    )
+
+
+async def test_password_school_not_found(
+    hass, config_entry, mock_flow_api, mock_password_login
+):
+    config_entry.add_to_hass(hass)
+    search, _login = mock_password_login
+    search.return_value = []
+
+    result = await _start_reconfigure(hass, config_entry, "password_school")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"school": "Nergens"}
+    )
+    assert result["step_id"] == "password_school"
+    assert result["errors"] == {"school": "no_school"}
+
+
+async def test_password_school_search_fails(
+    hass, config_entry, mock_flow_api, mock_password_login
+):
+    config_entry.add_to_hass(hass)
+    search, _login = mock_password_login
+    search.side_effect = FormLoginError("cannot_connect", "HTTP 503")
+
+    result = await _start_reconfigure(hass, config_entry, "password_school")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"school": "x"}
+    )
+    assert result["errors"] == {"base": "cannot_connect"}
+

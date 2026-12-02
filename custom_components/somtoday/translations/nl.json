@@ -11,6 +11,14 @@
           "redirect_url": "Het somtoday://...-adres, uit de adresbalk of uit de `location`-header in DevTools. De hele headerregel plakken mag."
         }
       },
+      "reauth": {
+        "title": "Opnieuw inloggen bij Somtoday",
+        "description": "Somtoday accepteert de opgeslagen sessie niet meer. Hoe wil je inloggen?",
+        "menu_options": {
+          "password_school": "Met gebruikersnaam en wachtwoord (Somtoday-account)",
+          "reauth_confirm": "Via de browser (elke school, ook SSO en tweestapsverificatie)"
+        }
+      },
       "reauth_confirm": {
         "title": "Opnieuw inloggen bij Somtoday",
         "description": "Somtoday accepteert de opgeslagen sessie niet meer, dus je moet opnieuw inloggen.\n\nDe login van Somtoday werkt alleen in een echte browser, dus Home Assistant kan dat niet voor je doen. Drie stappen:\n\n1. Open [de Somtoday-inlogpagina]({auth_url}) in een nieuw browsertabblad en log in zoals je gewend bent (kies je school en daarna je eigen account — inloggen via school, Microsoft of Google werkt hier ook).\n2. Somtoday stuurt je daarna door naar een adres dat begint met `somtoday://`. Geen enkele browser kan dat openen, en **in dat adres staat de inlogcode**.\n3. Plak het hieronder.\n\n**Lijkt er na het inloggen helemaal niets te gebeuren? Dat is Chrome, en het inloggen is wél gelukt.** Chrome slikt doorverwijzingen naar onbekende protocollen geruisloos in, dus het adres komt nooit in de adresbalk. Zo lees je het toch uit: druk *vóór* het inloggen op F12, ga naar het tabblad **Network**, vink **Preserve log** aan en log dan in. Klik daarna in de lijst met verzoeken, druk op Ctrl+F en zoek op `somtoday://` — dat vindt precies het antwoord waar de code in staat. Kopieer daar de waarde van `location`; die hele regel hieronder plakken mag. (Zoeken is handiger dan scrollen: de lijst groeit naar beneden, dus je moet bij het laatste verzoek zijn, niet bij het eerste.)\n\nIn dat adres staat een eenmalige inlogcode — deel die met niemand. Home Assistant ziet je wachtwoord nooit.",
@@ -23,12 +31,36 @@
       },
       "reconfigure": {
         "title": "Somtoday-inloggegevens vernieuwen",
+        "description": "Hoe wil je inloggen?",
+        "menu_options": {
+          "password_school": "Met gebruikersnaam en wachtwoord (Somtoday-account)",
+          "reconfigure_link": "Via de browser (elke school, ook SSO en tweestapsverificatie)"
+        }
+      },
+      "reconfigure_link": {
+        "title": "Somtoday-inloggegevens vernieuwen",
         "description": "Gebruik dit om de opgeslagen Somtoday-sessie handmatig te vervangen.\n\n1. Open [de Somtoday-inlogpagina]({auth_url}) en log in.\n2. Laat de Somtoday Login Helper het `somtoday://`-adres kopiëren, of zoek de `location`-responseheader in de Network-tools van je browser.\n3. Plak het adres hieronder.\n\nDe inlogcode is eenmalig. Home Assistant ziet je wachtwoord nooit.",
         "data": {
           "redirect_url": "Doorverwijsadres"
         },
         "data_description": {
           "redirect_url": "Het somtoday://...-adres uit de Login Helper of uit de `location`-responseheader."
+        }
+      },
+      "password_school": {
+        "title": "Welke school?",
+        "description": "Typ (een deel van) de schoolnaam, zoals op de inlogpagina van Somtoday.\n\nDit werkt alleen voor scholen waar je inlogt met een Somtoday-gebruikersnaam en -wachtwoord. Voor scholen met Microsoft, Google of een schoolportaal gebruik je de browser-route.",
+        "data": {
+          "school": "School"
+        }
+      },
+      "password_login": {
+        "title": "Inloggen bij Somtoday",
+        "description": "Home Assistant logt met deze gegevens in op de echte inlogpagina van Somtoday en bewaart daarna alleen het sessietoken. Het wachtwoord wordt één keer gebruikt en niet opgeslagen.",
+        "data": {
+          "school_id": "School",
+          "username": "Gebruikersnaam",
+          "password": "Wachtwoord"
         }
       }
     },
@@ -39,7 +71,12 @@
       "invalid_auth": "Somtoday accepteerde de inlogcode niet. Zo'n code verloopt binnen een paar minuten, dus open de link hierboven en log opnieuw in.",
       "cannot_connect": "Kan Somtoday niet bereiken. Controleer je internetverbinding en probeer het opnieuw.",
       "no_students": "Inloggen is gelukt, maar aan dit account zijn geen leerlingen gekoppeld.",
-      "unknown": "Er ging iets onverwachts mis. Probeer het opnieuw."
+      "unknown": "Er ging iets onverwachts mis. Probeer het opnieuw.",
+      "no_school": "Geen school gevonden met die naam. Probeer een ander deel van de naam.",
+      "invalid_credentials": "Somtoday accepteerde de inlog niet. {detail}",
+      "sso_school": "Deze school logt in via een andere site ({detail}), zoals Microsoft of Google. Gebruik de browser-route.",
+      "unsupported_step": "Somtoday vraagt om iets dat Home Assistant niet kan invullen ({detail}), bijvoorbeeld een tweestapscode. Gebruik de browser-route.",
+      "login_changed": "De inlogpagina van Somtoday ziet er anders uit dan verwacht ({detail}). Gebruik de browser-route en meld dit graag."
     },
     "abort": {
       "already_configured": "Dit Somtoday-account is al toegevoegd.",
